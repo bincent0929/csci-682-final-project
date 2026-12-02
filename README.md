@@ -1,103 +1,115 @@
 # CSCI 682 Final Project: Morpheme-Based Tokenization
 
-Train a language model on **morphemes** instead of BPE tokens and compare the two.
+Train a small Transformer language model on **morphemes** instead of BPE tokens and compare the two on TinyStories.
 
 ## Motivation
 
 - **BPE ignores meaning.** BPE splits words by frequency, so its pieces often cut across real morphemes (`un-happi-ness` vs. whatever the statistics produce). Whether linguistically informed splits help is an open research question ([arXiv:2410.12656](https://arxiv.org/html/2410.12656v4)).
-- **People read from partial words.** Readers recognize a word from only some of its letters (typoglycemia; e.g. with vowels removed, "ths sntnc s stll rdbl" is still readable). We may be able to use this idea: a model could predict a whole word from some of its pieces.
+- **People read from partial words.** Readers recognize a word from only some of its letters (typoglycemia; e.g. with vowels removed, "ths sntnc s stll rdbl" is still readable). A model trained on meaningful subword pieces may generalize better across related words.
+
+## Project Layout
+
+- [src/final_project/Morphizer.py](src/final_project/Morphizer.py) — morpheme tokenizer backed by MorphemePiece and local Ollama fallback.
+- [src/final_project/Transformer.py](src/final_project/Transformer.py) — decoder-only `TransformerLM` with temperature-scaled sampling.
+- [src/final_project/TinyStoriesPipeline.py](src/final_project/TinyStoriesPipeline.py) — TinyStories download/loading, train/val/test splitting, BPE, token encoding/decoding, and batching.
+- [src/final_project/TrainMorph.py](src/final_project/TrainMorph.py) — trains and evaluates the morpheme model (`src/plots/morph_loss.png`, `src/models/morph_model.pt`).
+- [src/final_project/TrainBPE.py](src/final_project/TrainBPE.py) — trains and evaluates the BPE baseline (`src/plots/bpe_loss.png`, `src/models/bpe_model.pt`).
+- [src/data/morphemepiece.tsv](src/data/morphemepiece.tsv) & [src/data/dictionary.json](src/data/dictionary.json) — MorphemePiece table (374,182 words) and cached lookup dictionary (378,319 entries, including words resolved via Ollama).
+- [results/runs.md](results/runs.md) — full training logs and generated samples for both models.
+- [src/plots/morph_loss.png](src/plots/morph_loss.png) & [src/plots/bpe_loss.png](src/plots/bpe_loss.png) — training/validation loss curves.
 
 ## Approach
 
-RNN / Transformer language model + morpheme splitting.
+### `Morphizer` ([src/final_project/Morphizer.py](src/final_project/Morphizer.py))
 
-- Library: [`morphemes`](https://pypi.org/project/morphemes/#user-content-usage). It downloads a morpheme database and parses one word at a time with `.parse()`.
-- See [src/final_project/morpheme_library_testing.py](src/final_project/morpheme_library_testing.py) for a minimal example. The database goes in `data/`, which git ignores.
+The tokenizer was moved from the `morphemes` (MorphoLex) library to the **MorphemePiece** dictionary (`src/data/morphemepiece.tsv`) with a local LLM fallback for unknown words:
 
-### `MorphemeTokenizer` (Harsh's design, [src/final_project/morpheme_tokenizer.py](src/final_project/morpheme_tokenizer.py))
+1. **Load or build the dictionary.** On startup, `Morphizer` loads `src/data/dictionary.json` if present; otherwise it parses `src/data/morphemepiece.tsv` (374,182 word → morpheme entries) and saves it to `dictionary.json`.
+2. **Resolve unknown words with a local LLM (`handleUndefined`).** If a word is missing from the dictionary, `Morphizer` queries a local Ollama model (default `qwen2.5:3b`, `temperature=0`) using a few-shot prompt to split the word into `+`-separated morphemes. The split is validated to make sure:
+   - `"".join(pieces) == word`, and
+   - no piece shorter than 3 characters is absent from the known morpheme set.
+   If validation fails, the word is kept whole. Resolved entries are cached back to `src/data/dictionary.json` at the end of `tokenize()`.
+3. **Tokenize text.** Stories are split into sentences with NLTK `sent_tokenize` and wrapped in `<s>` … `</s>`. Words matching `[A-Za-z]+(?:'[A-Za-z]+)?` are split into morphemes; spaces and punctuation stay as their own tokens.
+   - When the morphemes join back to the exact lowercase word, original casing is preserved slice-by-slice.
+   - When MorphemePiece stores canonical/underlying morphemes that differ from the surface spelling (e.g. `tried` → `["try", "ed"]`, `running` → `["run", "ing"]`, `scared` → `["scare", "ed"]`), those canonical pieces are emitted directly (preserving initial capitalization).
 
-Calling `.parse()` on every word is too slow, so the tokenizer works like this:
+### Model & Training ([TrainMorph.py](src/final_project/TrainMorph.py), [TrainBPE.py](src/final_project/TrainBPE.py))
 
-1. **Build a word → morpheme dictionary once.** Load the library's `WORDS` table directly (`Morphemes(path).db.load_db("r").table("WORDS").all()`) and read each row's `MorphoLexSegm` segmentation.
-2. **Align morphemes to the surface spelling.** Morphemes don't always match the spelling exactly, so the gaps between matched morphemes are kept as their own pieces. Joining the pieces always gives back the original word.
-3. **Cache the dictionary** as `data/dictionary.json`, and load it on later runs instead of rebuilding it.
-4. **Tokenize text** by splitting it into sentences (NLTK `sent_tokenize`) and wrapping each one in `<s>` … `</s>`. Each word is split into morphemes with its original casing kept, and punctuation becomes its own token.
-5. **Words not in the database** are kept whole for now (`handleUndefined`). They are added to the dictionary and saved.
+Both scripts share the same `TransformerLM` architecture and training hyperparameters (scaled up from the initial 1,000-story / 2-layer prototype):
 
-> **Note:** The next two sections ("Segmenting unknown words with an LLM" and "Using `MorphemeTokenizer` in the SLM") were written by an LLM to give direction for the implementation. They are suggestions, not decisions the team has made or code that exists yet, so check them before relying on them.
+| Setting | Value |
+|---|---|
+| Stories (`maxStories`) | 200,000 (160,000 train / 20,000 val / 20,000 test) |
+| Model (`nLayer` / `nHead` / `nEmbed`) | 4 layers / 4 heads / 256 embedding dim |
+| Context size | 128 tokens |
+| Training steps / batch size | 20,000 steps / batch size 32 |
+| Optimizer / learning rate | AdamW, `1e-3` |
+| Evaluation | every 1,000 steps, averaged over 5 batches |
+| Sampling | 5 samples, 50 new tokens, `temperature = 0.8` |
+| BPE-only (`TrainBPE.py`) | `numMerges = 200`, learned on first 2,000 training stories |
 
-### Segmenting unknown words with an LLM
+Both scripts automatically use `cuda` if available, then `mps`, then `cpu`, and save their loss curves to `src/plots/` and checkpoints (`model`, `tokenToID`, `idToToken`, `settings`) to `src/models/`.
 
-The database only covers words in MorphoLex, so names ("Lily"), made-up words, and many inflected forms fall through to `handleUndefined`, which keeps them whole. Each of those becomes its own vocabulary entry that the model sees only a few times. An LLM can split them instead.
+## Run Results
 
-1. **Collect unknown words in one pass, before training.** Run the tokenizer over the training corpus and record every word that isn't in the dictionary. Don't call the LLM from inside `splitWord`: it would be slow, and training would depend on a network call.
-2. **Track unknown words separately.** Right now `handleUndefined` writes `[word]` into `dictionary.json`, so on the next run the word looks resolved and is never revisited. Keep unknown words in their own list (e.g. `data/unresolved.json`), or store LLM results in a separate `data/llm_dictionary.json`, so we can tell database splits, LLM splits, and fallbacks apart. That separation also makes it easy to compare the two sources later.
-3. **Send words in batches** (e.g. 100 per request) and ask for JSON back. A prompt along these lines:
-   ```text
-   Split each English word into its morphemes (prefixes, roots, suffixes).
-   The pieces must join back into the exact word, letter for letter.
-   Names and words with no internal structure stay as one piece.
-   Return only JSON: {"unhappiness": ["un", "happi", "ness"], "lily": ["lily"]}
+Full logs and generated samples are in [results/runs.md](results/runs.md), with loss curves in [src/plots/morph_loss.png](src/plots/morph_loss.png) and [src/plots/bpe_loss.png](src/plots/bpe_loss.png). Both runs trained on CUDA for 20,000 steps on 200,000 TinyStories:
 
-   Words: unhappiness, lily, jumpy, ...
+| Metric | Morphizer (`TrainMorph.py`) | BPE (`TrainBPE.py`, 200 merges) |
+|---|---|---|
+| Vocabulary size | 13,600 | 321 |
+| Step 1 train / val loss | 9.7067 / 7.5475 | 5.8720 / 5.3549 |
+| Step 20,000 train / val loss | 1.1615 / 1.1749 | 1.2600 / 1.2563 |
+
+What the runs showed:
+
+- **No overfitting.** Both models track closely between training and validation loss across all 20,000 steps.
+- **Step 1 training loss matches uniform guessing.** Both start near $\ln(V)$ ($\ln(13600) \approx 9.52$ for Morphizer, $\ln(321) \approx 5.77$ for BPE), as expected for an untrained model.
+- **Canonical morphemes show up in generated spellings.** Because `morphemepiece.tsv` maps inflected words to canonical roots and suffixes (`tried` → `try` + `ed`, `running` → `run` + `ing`) and `formatSample` joins tokens directly, generated samples include forms like `"tryed"` and `"runing"`.
+
+> [!IMPORTANT] 
+>**Per-token loss isn't directly comparable across tokenizers.** Because Morphizer has a much larger vocabulary (13,600 vs. 321) and longer tokens than 200-merge BPE, a fair quantitative comparison needs a tokenizer-independent metric such as [bits per character (BPC)](docs/bits_per_character.md) on the same split, along with `<unk>` rate tracking.
+
+## Running the Program
+
+The project uses **[uv](https://docs.astral.sh/uv/)** with Python 3.14 (`.python-version`). On Linux and Windows, `pyproject.toml` installs PyTorch from the `pytorch-cu130` index.
+
+1. [Install uv](https://docs.astral.sh/uv/getting-started/installation/), e.g. `curl -LsSf https://astral.sh/uv/install.sh | sh`.
+2. From the repo root, install dependencies:
+   ```sh
+   uv sync
+   source .venv/bin/activate   # optional; otherwise prefix commands with `uv run`
    ```
-   Giving a few examples taken from the database (`dictionary.json`) helps the LLM match MorphoLex's style of segmentation.
-4. **Validate every answer** before saving it: the pieces must be non-empty and `"".join(pieces) == word`. This is the same rule `resolveMorphemes` follows. If a split fails the check, retry it once, then keep the word whole.
-5. **Save the results and reuse them.** Merge the validated splits into the dictionary that `MorphemeTokenizer` loads, so each word is only sent to the LLM once. Because the splits are saved, every later run is reproducible and offline.
-6. **Fallback for words seen only at test time:** keep the word whole (the model will map it to `<unk>`), or split it into single characters so the model can still read it. Characters are the safer choice because the vocabulary stays closed.
-
-A cheap model is fine for this. TinyStories uses a small vocabulary, so the list of unknown words should only be a few thousand.
-
-### Using `MorphemeTokenizer` in the SLM
-
-The SLM in [src/final_project/assignment3_slm_files/](src/final_project/assignment3_slm_files/) already has the right shape for this. `MorphemeTokenizer.tokenize(stories)` returns one token list per story, with `<s>` … `</s>` around each sentence. That is the same format as `tokenizeStories(stories, merges)`, the BPE function `prepData` calls in [slm.py](src/final_project/assignment3_slm_files/slm.py). The transformer itself doesn't change: it only sees integer IDs and a `vocab_size`.
-
-1. **Swap the tokenizer in `prepData`.** Replace `learnBPE` and the two `tokenizeStories` calls:
-   ```python
-   from final_project.morpheme_tokenizer import MorphemeTokenizer
-
-   tokenizer = MorphemeTokenizer("data")  # repo-root data/ folder; builds dictionary.json on the first run
-   trainStories_tokens = tokenizer.tokenize(trainStories)
-   validStories_tokens = tokenizer.tokenize(validationStories)
+3. One-time NLTK data download (used by `sent_tokenize`):
+   ```sh
+   uv run python -c "import nltk; nltk.download('punkt_tab')"
    ```
-   Everything after that stays the same: `buildTokenMaps`, `encode`, `genBatch`, `train`, and `TransformerLM(vocab_size=len(tokenToID), ...)`.
-2. **Add a `tokenizer` switch** (`"bpe"` or `"morpheme"`) to `prepData`/`main` rather than deleting the BPE path. Both models can then be trained with the same settings, which is what the comparison needs.
-3. **Fix the output formatting.** `formatSample` removes the BPE `</w>` marker. Morpheme tokens keep spaces and punctuation as their own tokens, so `"".join(tokens)` already rebuilds the text. Only `<s>`/`</s>` need handling. A `formatMorphemeSample` (or a branch in `formatSample`) covers this.
-4. **Expect a different vocabulary and sequence length.**
-   - The vocabulary comes from every distinct morpheme, space, punctuation mark, and whole unknown word in the training set, not from a fixed merge count. Print `len(tokenToID)` for both tokenizers.
-   - Casing is kept, so `The` and `the` are different tokens. Lowercasing everything, or adding a `<cap>` marker token before capitalized words, would shrink the vocabulary.
-   - Spaces are tokens, so a 32-token context covers fewer words than it does with BPE. Either raise `contextSize` or attach the space to the next word's first morpheme (`" un"`, `"happi"`, `"ness"`) to cut the sequence length roughly in half.
-   - Validation morphemes that never appear in training map to `<unk>`. The LLM step above and the character fallback reduce how often that happens.
-5. **Compare fairly.** Raw cross-entropy per token isn't comparable across tokenizers, because the tokens differ in size. Report **bits per character**: total validation loss (in nats) ÷ number of characters in the validation text ÷ ln 2. Use the same stories, split seed, model size, and training steps for both runs.
-   - **Add a morpheme-heavy test set.** Besides the random TinyStories split, pick or build test data where a large share of words are found in the morpheme dictionary. Good candidates are words with clear prefixes and suffixes (`un-`, `re-`, `-ness`, `-ful`, `-ly`). A simple filter: keep the stories or sentences where most words are in `dictionary.json` and split into two or more morphemes. The best case is words whose morphemes appear in training but whose full word does not (training has `kind` and `-ness`, the test set has `kindness`). This is where the morpheme model should do best, because BPE has no reason to split such a word at its real boundaries.
-   - Report results on **both** test sets. The random split shows how the model does on ordinary text. The morpheme-heavy set shows the case where morphemes should help. On its own, a test set picked to favor morphemes would overstate the benefit, so it shouldn't be the only result.
-6. **Check the data path.** `slm.py` reads `Path(__file__).resolve().parents[2] / "data"`, which resolves to `src/data/`, not the repo-root `data/` folder. Use `parents[3]` so the stories and the morpheme dictionary live in the same git-ignored `data/` folder.
+4. *(Only needed if encountering words not already cached in `src/data/dictionary.json`)* Install [Ollama](https://ollama.com/) and pull the default model used by `Morphizer`:
+   ```sh
+   ollama pull qwen2.5:3b
+   ```
+5. Download TinyStories into `src/data/tinyStories.jsonl` (200,000 stories to match the default `maxStories` setting):
+   ```sh
+   uv run python -c "from final_project.TinyStoriesPipeline import downloadTinyStoriesPrefix; print(downloadTinyStoriesPrefix('src/data/tinyStories.jsonl', size=200000))"
+   ```
+6. Train either model:
+   ```sh
+   uv run python src/final_project/TrainMorph.py
+   uv run python src/final_project/TrainBPE.py
+   ```
+   - Loss plots are saved to `src/plots/morph_loss.png` and `src/plots/bpe_loss.png`.
+   - Model checkpoints are saved to `src/models/morph_model.pt` and `src/models/bpe_model.pt`.
+   - To add a dependency: `uv add <package>` (commit both `pyproject.toml` and `uv.lock`).
 
 ## Plan
 
-**For next week:** plug `MorphemeTokenizer` into the SLM from a prior assignment (see [Using `MorphemeTokenizer` in the SLM](#using-morphemetokenizer-in-the-slm)).
+**Done:**
+- Replaced the MorphoLex tokenizer with `Morphizer` backed by `morphemepiece.tsv` and local Ollama (`qwen2.5:3b`) fallback for unknown words.
+- Scaled both `TrainMorph.py` and `TrainBPE.py` to 200,000 TinyStories, a 4-layer / 256-dim / 128-context Transformer, 20,000 training steps, checkpoint saving, and temperature sampling.
+- Recorded full 20,000-step training runs and loss plots for both models ([results/runs.md](results/runs.md)).
 
-**Future steps:**
-- Use an LLM to segment words the database can't resolve (see [Segmenting unknown words with an LLM](#segmenting-unknown-words-with-an-llm)).
-- Compare a morpheme-based model with a token-based (BPE) model.
-- Try architecture tweaks.
-
-## Setup
-
-The project uses **[uv](https://docs.astral.sh/uv/)**, a fast Python package and project manager (it replaces `pip` and `venv`). It reads the dependencies from `pyproject.toml`, installs the exact versions pinned in `uv.lock` into a local `.venv/`, and runs commands inside it. That way everyone has the same packages.
-
-1. [Install uv](https://docs.astral.sh/uv/getting-started/installation/), e.g. `curl -LsSf https://astral.sh/uv/install.sh | sh`.
-2. From the repo root, run:
-   ```sh
-   uv sync                     # installs Python 3.14 (from .python-version) and all dependencies
-   source .venv/bin/activate   # optional: otherwise prefix commands with `uv run`
-   ```
-
-### After setup
-
-- One-time NLTK data download, used by `sent_tokenize`:
-  ```sh
-  python -c "import nltk; nltk.download('punkt_tab')"
-  ```
-- Run a script: `uv run python src/final_project/morpheme_library_testing.py`. The first run downloads the morpheme database into `data/`.
-- Add a dependency: `uv add <package>`. This updates both `pyproject.toml` and `uv.lock`, so commit both files.
+**Next:**
+- Evaluate both saved models on the same seeded split using **bits per character (BPC)** so the tokenizers can be compared fairly, and measure the `<unk>` rate on validation/test data.
+- Possibly control for new-word morphemization by restricting to known morphemized words in a static dictionary, isolating the effect of morpheme tokenization versus standard tokenization on word output performance.
+- Compare against a BPE baseline with a closer vocabulary size (currently 200 merges / 321 tokens vs. 13,600 morphemes).
+- Address surface-spelling reconstruction (e.g. `try` + `ed` → `tried`, `run` + `ing` → `running`) and apostrophe/possessive handling in unknown-word splitting.
+- Test evaluation on morpheme-rich or unseen-composition words (where roots and affixes were seen separately during training).
