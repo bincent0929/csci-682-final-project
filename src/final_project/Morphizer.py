@@ -30,9 +30,9 @@ class Morphizer:
     self.save()
   def buildDecoder(self):
     for a, b in self.encoder.items():
-      #if a == "happyness":
-      #  print(a, b)
-      self.decoder[tuple(b)] = a
+      key = tuple(b)
+      if key not in self.decoder:
+        self.decoder[key] = a
 
   def handleUndefined(self, word):
     prompt = ("Split each English word into morphemes with +.\n"

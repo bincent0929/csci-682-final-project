@@ -10,6 +10,8 @@ from final_project.Transformer import TransformerLM
 from final_project.TinyStoriesPipeline import buildTokenMaps, decode, encode, genBatch, splitStories, toyStories, loadStoriesFromJsonl
 from final_project.Morphizer import Morphizer
 
+morphizer = Morphizer()
+
 ########################
 ### Data Preparation ###
 ########################
@@ -19,8 +21,7 @@ from final_project.Morphizer import Morphizer
 def prepData(stories: list[str], trainStoryLimit: int | None) -> tuple[list[list[int]], list[list[int]], dict[str, int], dict[int, str]]:
   trainStories, validationStories, testStories = splitStories(stories)
   if trainStoryLimit is not None: trainStories = trainStories[:trainStoryLimit]
-
-  morphizer = Morphizer()
+  
   trainStories_tokens = morphizer.tokenize(trainStories)
   validStories_tokens = morphizer.tokenize(validationStories)
 
@@ -167,10 +168,37 @@ def generateSample(model: TransformerLM, tokenToID: dict[str, int], idToToken: d
 #tokens - list of strings - generated morpheme tokens
 #return - string - generated text
 def formatSample(tokens: list[str]) -> str:
-  text = "".join(token for token in tokens if token != "<s>")
-  text = text.replace("</w>", "") #remove end of word tokens
-  text = text.replace("</s>", "\n") #replace end of sentence tokens with newlines
-  return text.strip()
+  print(tokens)
+
+  word = []
+  text = ""
+  
+  for token in tokens:
+    match token:
+      case "<s>": continue
+      #case "</w>":
+      #  text += morphizer.recombineWord(word)
+      #  word.clear()
+      #  text += whitespace + " " # whitespace may theoretically appear before end-of-word; this ensures it shows up in the right place
+      #  whitespace = ""
+      case "</s>":
+        text += morphizer.recombineWord(word)
+        word.clear()
+        text += "\n" # replace end of sentence tokens with newlines
+      case _:
+        if token in morphizer.morphs:
+          word.append(token)
+        else:
+          text += morphizer.recombineWord(word)
+          word.clear()
+          text += token;
+  
+  #text = "".join(token for token in tokens if token != "<s>")
+  #text = text.replace("</w>", "") #remove end of word tokens
+  #text = text.replace("</s>", "\n") #replace end of sentence tokens with newlines
+  #return text.strip()
+  
+  return text
 
 ##################
 ### Shape Test ###
@@ -247,6 +275,7 @@ def main() -> None:
   if False: runShapeTest()
 
   # Load stories, print split sizes, and encode stories as token IDs
+  # True to train model, False to load saved
   if True:
     stories: list[str] = []
 
@@ -264,9 +293,7 @@ def main() -> None:
 
     trainData, validationData, tokenToID, idToToken = prepData(stories,
                                                                trainStoryLimit=trainStories)
-
-  # Set up the Transformer model
-  if True:
+    
     model = TransformerLM(vocab_size=len(tokenToID),
                           context_size=contextSize,
                           n_embed=nEmbed,
@@ -277,9 +304,7 @@ def main() -> None:
     print(f"vocabulary size: {len(tokenToID)}")
     print(f"encoded training stories: {len(trainData)}")
     print(f"encoded validation stories: {len(validationData)}")
-
-  # Train the model
-  if True:
+    
     history = train(model,
                     trainData,
                     validationData,
@@ -300,6 +325,25 @@ def main() -> None:
                              "n_embed": nEmbed,
                              "n_head": nHead,
                              "n_layer": nLayer}}, modelPath)
+  else:
+    
+    saved = torch.load(modelPath)
+    
+    tokenToID = saved["tokenToID"]
+    idToToken = saved["idToToken"]
+
+    contextSize = saved["settings"]["context_size"]
+    nEmbed = saved["settings"]["n_embed"]
+    nHead = saved["settings"]["n_head"]
+    nLayer = saved["settings"]["n_layer"]
+    
+    model = TransformerLM(vocab_size=len(tokenToID),
+                          context_size=contextSize,
+                          n_embed=nEmbed,
+                          n_head=nHead,
+                          n_layer=nLayer).to(device)
+
+    model.load_state_dict(saved["model"])
 
   # Generate samples from the trained model
   if True:

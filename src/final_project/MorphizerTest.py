@@ -12,4 +12,4 @@ def test(word: str):
 
 test("organizationally")
 test("curved")
-test("happiness")
+test("happiness") # may fail due to lack of deduplication
