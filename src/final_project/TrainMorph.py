@@ -168,7 +168,7 @@ def generateSample(model: TransformerLM, tokenToID: dict[str, int], idToToken: d
 #tokens - list of strings - generated morpheme tokens
 #return - string - generated text
 def formatSample(tokens: list[str]) -> str:
-  print(tokens)
+  #print(tokens)
 
   word = []
   text = ""
