@@ -8,3 +8,7 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Uncompressed datasets (tracked as src/data/datasets.tar.gz)
+src/data/dictionary.json
+src/data/morphemepiece.tsv

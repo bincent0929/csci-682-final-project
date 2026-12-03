@@ -14,7 +14,7 @@ Train a small Transformer language model on **morphemes** instead of BPE tokens 
 - [src/final_project/TinyStoriesPipeline.py](src/final_project/TinyStoriesPipeline.py) — TinyStories download/loading, train/val/test splitting, BPE, token encoding/decoding, and batching.
 - [src/final_project/TrainMorph.py](src/final_project/TrainMorph.py) — trains and evaluates the morpheme model (`src/plots/morph_loss.png`, `src/models/morph_model.pt`).
 - [src/final_project/TrainBPE.py](src/final_project/TrainBPE.py) — trains and evaluates the BPE baseline (`src/plots/bpe_loss.png`, `src/models/bpe_model.pt`).
-- [src/data/morphemepiece.tsv](src/data/morphemepiece.tsv) & [src/data/dictionary.json](src/data/dictionary.json) — MorphemePiece table (374,182 words) and cached lookup dictionary (378,319 entries, including words resolved via Ollama).
+- [src/data/datasets.tar.gz](src/data/datasets.tar.gz) — compressed archive containing `morphemepiece.tsv` (MorphemePiece table, 374,182 words) and `dictionary.json` (cached lookup dictionary, 378,319 entries, including words resolved via Ollama). Automatically extracted into `src/data/` on first run of `Morphizer`.
 - [results/runs.md](results/runs.md) — full training logs and generated samples for both models.
 - [src/plots/morph_loss.png](src/plots/morph_loss.png) & [src/plots/bpe_loss.png](src/plots/bpe_loss.png) — training/validation loss curves.
 
@@ -24,7 +24,7 @@ Train a small Transformer language model on **morphemes** instead of BPE tokens 
 
 The tokenizer was moved from the `morphemes` (MorphoLex) library to the **MorphemePiece** dictionary (`src/data/morphemepiece.tsv`) with a local LLM fallback for unknown words:
 
-1. **Load or build the dictionary.** On startup, `Morphizer` loads `src/data/dictionary.json` if present; otherwise it parses `src/data/morphemepiece.tsv` (374,182 word → morpheme entries) and saves it to `dictionary.json`.
+1. **Load or build the dictionary.** On startup, if neither `src/data/dictionary.json` nor `src/data/morphemepiece.tsv` exists locally, `Morphizer` automatically extracts them from `src/data/datasets.tar.gz`. It then loads `src/data/dictionary.json` if present; otherwise it parses `src/data/morphemepiece.tsv` (374,182 word → morpheme entries) and saves it to `dictionary.json`.
 2. **Resolve unknown words with a local LLM (`handleUndefined`).** If a word is missing from the dictionary, `Morphizer` queries a local Ollama model (default `qwen2.5:3b`, `temperature=0`) using a few-shot prompt to split the word into `+`-separated morphemes. The split is validated to make sure:
    - `"".join(pieces) == word`, and
    - no piece shorter than 3 characters is absent from the known morpheme set.

@@ -1,5 +1,6 @@
 import json
 import re
+import tarfile
 from pathlib import Path
 import ollama
 from nltk.tokenize import sent_tokenize
@@ -8,9 +9,13 @@ class Morphizer:
   def __init__(self, model="qwen2.5:3b"):
     self.dataPath = Path(__file__).resolve().parents[1] / "data"
     self.dataPath.mkdir(parents=True, exist_ok=True)
+    self.archivePath = self.dataPath / "datasets.tar.gz"
     self.encoderPath = self.dataPath / "dictionary.json"
+    self.morphemePiecePath = self.dataPath / "morphemepiece.tsv"
     self.encoder = {}
     self.decoder = {}
+
+    self.ensureDatasets()
 
     if self.encoderPath.exists(): self.encoder = json.loads(self.encoderPath.read_text())
     else: self.buildEncoder()
@@ -22,9 +27,14 @@ class Morphizer:
         for piece in pieces:
           self.morphs.add(piece)
     self.model = model
-    
+
+  def ensureDatasets(self):
+    if not self.encoderPath.exists() and not self.morphemePiecePath.exists() and self.archivePath.exists():
+      with tarfile.open(self.archivePath, "r:gz") as tar:
+        tar.extractall(path=self.dataPath, filter="data")
+
   def buildEncoder(self):
-    for line in (self.dataPath / "morphemepiece.tsv").read_text(encoding="utf-8").splitlines():
+    for line in self.morphemePiecePath.read_text(encoding="utf-8").splitlines():
       word, morphs = line.split("\t")
       self.encoder[word] = morphs.split(" ")
     self.save()
