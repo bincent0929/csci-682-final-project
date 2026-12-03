@@ -15,6 +15,7 @@ Train a small Transformer language model on **morphemes** instead of BPE tokens 
 - [src/final_project/TrainMorph.py](src/final_project/TrainMorph.py) — trains and evaluates the morpheme model (`src/plots/morph_loss.png`, `src/models/morph_model.pt`).
 - [src/final_project/TrainBPE.py](src/final_project/TrainBPE.py) — trains and evaluates the BPE baseline (`src/plots/bpe_loss.png`, `src/models/bpe_model.pt`).
 - [src/data/datasets.tar.gz](src/data/datasets.tar.gz) — compressed archive containing `morphemepiece.tsv` (MorphemePiece table, 374,182 words) and `dictionary.json` (cached lookup dictionary, 378,319 entries, including words resolved via Ollama). Automatically extracted into `src/data/` on first run of `Morphizer`.
+- [src/final_project/CompressDatasets.py](src/final_project/CompressDatasets.py) — re-compresses `src/data/dictionary.json` and `src/data/morphemepiece.tsv` into `src/data/datasets.tar.gz` whenever the local dataset files change.
 - [results/runs.md](results/runs.md) — full training logs and generated samples for both models.
 - [src/plots/morph_loss.png](src/plots/morph_loss.png) & [src/plots/bpe_loss.png](src/plots/bpe_loss.png) — training/validation loss curves.
 
@@ -98,6 +99,7 @@ The project uses **[uv](https://docs.astral.sh/uv/)** with Python 3.14 (`.python
    ```
    - Loss plots are saved to `src/plots/morph_loss.png` and `src/plots/bpe_loss.png`.
    - Model checkpoints are saved to `src/models/morph_model.pt` and `src/models/bpe_model.pt`.
+   - To update `src/data/datasets.tar.gz` after changes to `dictionary.json` or `morphemepiece.tsv`: `uv run python src/final_project/CompressDatasets.py`
    - To add a dependency: `uv add <package>` (commit both `pyproject.toml` and `uv.lock`).
 
 ## Plan
