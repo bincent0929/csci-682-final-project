@@ -1,6 +1,6 @@
 
 
-from final_project.Morphizer import Morphizer
+from Morphizer import Morphizer
 
 m = Morphizer()
 

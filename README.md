@@ -54,7 +54,7 @@ The SLM in [src/final_project/assignment3_slm_files/](src/final_project/assignme
 
 1. **Swap the tokenizer in `prepData`.** Replace `learnBPE` and the two `tokenizeStories` calls:
    ```python
-   from final_project.morpheme_tokenizer import MorphemeTokenizer
+   from src.morpheme_tokenizer import MorphemeTokenizer
 
    tokenizer = MorphemeTokenizer("data")  # repo-root data/ folder; builds dictionary.json on the first run
    trainStories_tokens = tokenizer.tokenize(trainStories)
