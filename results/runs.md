@@ -1,54 +1,56 @@
 ### Morphizer Model
 ```text
-PS C:\Users\harsh\Code\682\Final\src\final_project> uv run TrainLM.py
 training stories: 160000
 validation stories: 20000
 test stories: 20000
+Attempting to load pretrained model from Hub: Morphological-Segmentation/en/en.safetensors for language 'en'.
+Warning: You are sending unauthenticated requests to the HF Hub. Please set a HF_TOKEN to enable higher rate limits and faster downloads.
+C:\Users\harsh\.cache\huggingface\hub\models--Morphological-Segmentation--en\snapshots\b022bed6769b22b98ccac25b362ec1f93f41f1a8\en.safetensors
+Model for language 'en' loaded successfully.
 device: cuda
-vocabulary size: 13600
+vocabulary size: 11836
 encoded training stories: 160000
 encoded validation stories: 20000
-step 1: train loss 9.7067, validation loss 7.5475
-step 1000: train loss 1.7042, validation loss 1.7587
-step 2000: train loss 1.5440, validation loss 1.5783
-step 3000: train loss 1.4213, validation loss 1.4543
-step 4000: train loss 1.4519, validation loss 1.3713
-step 5000: train loss 1.3614, validation loss 1.4236
-step 6000: train loss 1.2834, validation loss 1.3432
-step 7000: train loss 1.3043, validation loss 1.3231
-step 8000: train loss 1.2740, validation loss 1.2642
-step 9000: train loss 1.3140, validation loss 1.3061
-step 10000: train loss 1.1148, validation loss 1.2945
-step 11000: train loss 1.2408, validation loss 1.2240
-step 12000: train loss 1.2825, validation loss 1.2403
-step 13000: train loss 1.2661, validation loss 1.1852
-step 14000: train loss 1.2251, validation loss 1.2226
-step 15000: train loss 1.1586, validation loss 1.1997
-step 16000: train loss 1.2614, validation loss 1.2099
-step 17000: train loss 1.1635, validation loss 1.1722
-step 18000: train loss 1.1813, validation loss 1.1832
-step 19000: train loss 1.1182, validation loss 1.1818
-step 20000: train loss 1.1615, validation loss 1.1749
+step 1: train loss 9.6112, validation loss 7.3565
+step 1000: train loss 1.7392, validation loss 1.7801
+step 2000: train loss 1.5618, validation loss 1.5842
+step 3000: train loss 1.4146, validation loss 1.4479
+step 4000: train loss 1.3859, validation loss 1.4110
+step 5000: train loss 1.3171, validation loss 1.3614
+step 6000: train loss 1.2437, validation loss 1.3710
+step 7000: train loss 1.2603, validation loss 1.2946
+step 8000: train loss 1.2301, validation loss 1.3056
+step 9000: train loss 1.2433, validation loss 1.2111
+step 10000: train loss 1.1729, validation loss 1.2477
+step 11000: train loss 1.1897, validation loss 1.2192
+step 12000: train loss 1.2365, validation loss 1.1987
+step 13000: train loss 1.1700, validation loss 1.2227
+step 14000: train loss 1.2353, validation loss 1.1596
+step 15000: train loss 1.2327, validation loss 1.2125
+step 16000: train loss 1.1913, validation loss 1.2026
+step 17000: train loss 1.2353, validation loss 1.2034
+step 18000: train loss 1.2148, validation loss 1.1493
+step 19000: train loss 1.2023, validation loss 1.1694
+step 20000: train loss 1.1648, validation loss 1.1742
 sample 1:
-It could not help them.
-It wanted to be free and good for your feelings.
-But it was too late.
-After
+She really wanted to mix anything fun.
+So she spent a lot of times mixing them up together.
+She mixed 
 sample 2:
-But then, a big dog came runing towards them and fell down.
-The dog ran away to get his vest.
-Lily
+Once upon a time, there was a little girl named Millie.
+She had a favorite doll that her favorite color.
+It was 
 sample 3:
-She tryed to open it, but the menu was too heavy.
-She asked her mom, "Can I weigh it to improve?"
+She came closer and began to cry.
+Timmy was so sad because he did not want to leave his friends.
+The 
 sample 4:
-For the book, the magazine.
-She saw a page that said that she had to help people who could help too.
-But this
+He got on his bike and started to ride his bike.
+Sammy rode the bike very fast and went on his bike.
+He
 sample 5:
-The voice tryed to stop, but it didn't stop.
-The bird kept runing until it was at a big tree.
-It flew
+He got her favorite toy, because he was holding her diary.
+He sat down next to her and gave her a big 
 ```
 
 ### BPE Model
