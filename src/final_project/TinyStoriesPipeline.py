@@ -13,6 +13,7 @@ import nltk
 from datasets import load_dataset
 from ftfy import fix_text
 from nltk.tokenize import sent_tokenize
+from tokenizers import Tokenizer, models, trainers
 
 #Use the project-local tokenizer data when it has been downloaded there.
 localNltkData = Path(__file__).resolve().parents[2] / ".nltk_data"
@@ -93,15 +94,15 @@ def sentenceSplitStories(stories: list[str]) -> list[str]:
 
 #Tokenize each sentence in each story and add atomic sentence-boundary tokens
 #stories - list - raw story strings
-#merges - list - ordered BPE merge pairs
+#tokenizer - Tokenizer - trained BPE tokenizer from learnBPE
 #return - list of lists - one token sequence per story
-def tokenizeStories(stories: list[str], merges: list[tuple[str, str]]) -> list[list[str]]:
+def tokenizeStories(stories: list[str], tokenizer: Tokenizer) -> list[list[str]]:
   tokenizedStories: list[list[str]] = []
 
   for story in stories:
     storyTokens: list[str] = []
     sentences = sent_tokenize(story)
-    tokenizedSentences = tokenizeBPE(sentences, merges)
+    tokenizedSentences = tokenizeBPE(sentences, tokenizer)
 
     for sentenceTokens in tokenizedSentences:
       # Add the tags after BPE so they remain complete tokens instead of
@@ -112,112 +113,46 @@ def tokenizeStories(stories: list[str], merges: list[tuple[str, str]]) -> list[l
 
   return tokenizedStories
 
-#Apply one merge pair to every story's token sequence
-#tokenizedStories - list of lists - per-story token sequences
-#pair - (str, str) - the token pair to merge
-#return - list of lists - token sequences with the pair merged
-def applyMerge(tokenizedStories: list[list[str]], pair: tuple[str, str]) -> list[list[str]]:
-  mergedToken = pair[0] + pair[1]
-  result: list[list[str]] = []
-  for strings in tokenizedStories:
-    new_strings: list[str] = []
-    i = 0
-    while i < len(strings): # <- makes the swaps
-      if i + 1 < len(strings) and pair == (strings[i], strings[i + 1]):
-        new_strings.append(mergedToken)
-        i += 2
-      else:
-        new_strings.append(strings[i])
-        i += 1
-    result.append(new_strings)
-  return result
-
-#Learn a byte pair encoding from training stories
+#Learn a byte pair encoding from training stories with Hugging Face tokenizer
 #stories - list - training stories (raw strings)
-#numMerges - int - number of merge operations to learn
-#return - list - ordered list of merged (tokenA, tokenB) pairs
-def learnBPE(stories: list[str], numMerges: int) -> list[tuple[str, str]]:
-  tokenizedStories: list[list[str]] = [list(story) for story in stories]
-
-  merges: list[tuple[str, str]] = []
-  for _ in range(numMerges):
-    # need to grab counts again after each merge
-    adjacent_tokens_counts: dict[tuple[str, str], int] = {}
-    for strings in tokenizedStories: # <- gets all the current tokens
-      i = 0
-      while i < len(strings) - 1:
-        pair = (strings[i], strings[i + 1])
-        adjacent_tokens_counts[pair] = adjacent_tokens_counts.get(pair, 0) + 1
-        i += 1
-
-    # don't really think this is super needed
-    # but I guess if a "story" was only a few
-    # words and there were many merges,
-    # then it would make sense.
-    if not adjacent_tokens_counts: break
-
-    most_com_tok_pair = max(adjacent_tokens_counts, key=lambda pair: adjacent_tokens_counts[pair])
-    merges.append(most_com_tok_pair)
-    tokenizedStories = applyMerge(tokenizedStories, most_com_tok_pair)
-
-  return merges
+#vocabSize - int - desired vocabulary size, including <s>, </s>, and <unk>
+#return - Tokenizer - trained BPE tokenizer
+def learnBPE(stories: list[str], vocabSize: int) -> Tokenizer:
+  # no normalizer or pre-tokenizer: starts from raw characters and keeps
+  # capitalization, like the old hand-written BPE
+  tokenizer = Tokenizer(models.BPE(unk_token="<unk>"))
+  trainer = trainers.BpeTrainer(vocab_size=vocabSize, special_tokens=["<s>", "</s>", "<unk>"])
+  # trains on sentences because tokenizeStories tokenizes one sentence at a time
+  tokenizer.train_from_iterator(sentenceSplitStories(stories), trainer=trainer)
+  return tokenizer
 
 #Tokenize stories using a previously learned byte pair encoding
 #stories - list - stories (raw strings) to tokenize
-#merges - list - ordered list of merged pairs, from learnBPE run
+#tokenizer - Tokenizer - trained BPE tokenizer from learnBPE
 #return - list of lists - tokenized stories
-def tokenizeBPE(stories: list[str], merges: list[tuple[str, str]]) -> list[list[str]]:
-  tokenizedStories: list[list[str]] = [list(story) for story in stories]
-  for pair in merges:
-    tokenizedStories = applyMerge(tokenizedStories, pair)
-  return tokenizedStories
-    
+def tokenizeBPE(stories: list[str], tokenizer: Tokenizer) -> list[list[str]]:
+  return [encoding.tokens for encoding in tokenizer.encode_batch(stories)]
 
 ###################################
 ### BPE Map, Encode, and Decode ###
 ###################################
-#Construct a token to id and an id to token map from a tokenization
-#tokens - list of lists - tokenized examples
+
+#Construct token maps from tokenized stories
+#tokenizedStories - list of lists - token sequences
 #return - (dict, dict) - tokenToID and idToToken maps
-def buildTokenMaps(tokens: list[list[str]]) -> tuple[dict[str, int], dict[int, str]]:
-  # <unk> stands in for tokens that never appeared
-  # in training (e.g. a rare character in validation)
-  unique_toks: set[str] = {"<unk>"}
-  # goes through each of the lists of tokens
-  # and adds them to a list and then sorts them
-  # by the string values
-  for x in tokens:
-    for token in x:
-      unique_toks.add(token)
-  ordered_toks = sorted(unique_toks)
-
-  # adds an enumeration to the sorted tokens
-  # then creates indeces of ID and token relations
-  tok_to_id: dict[str, int] = {}
-  id_to_tok: dict[int, str] = {}
-  for i, token in enumerate(ordered_toks):
-    tok_to_id[token] = i
-    id_to_tok[i] = token
-
-  return tok_to_id, id_to_tok
+def buildTokenMaps(tokenizedStories: list[list[str]]) -> tuple[dict[str, int], dict[int, str]]:
+  vocabulary = sorted({token for story in tokenizedStories for token in story} | {"<s>", "</s>", "<unk>"})
+  tokenToID = {token: i for i, token in enumerate(vocabulary)}
+  idToToken = {i: token for token, i in tokenToID.items()}
+  return tokenToID, idToToken
 
 #Construct maps for the complete learned BPE vocabulary
-#trainingSentences - list - training sentences used to learn BPE
-#merges - list - ordered BPE merge pairs
+#tokenizer - Tokenizer - trained BPE tokenizer from learnBPE
 #return - (dict, dict) - tokenToID and idToToken maps
-def buildBPETokenMaps(trainingSentences: list[str], merges: list[tuple[str, str]]) -> tuple[dict[str, int], dict[int, str]]:
-  vocabulary: set[str] = {"<s>", "</s>"}
-
-  # BPE begins with individual characters.
-  for sentence in trainingSentences:
-    vocabulary.update(sentence)
-
-  # Every merge creates a learned token. Some intermediate tokens may not
-  # remain in the final training tokenization but can occur in new text.
-  for first, second in merges:
-    vocabulary.add(first + second)
-
-  return buildTokenMaps([list(vocabulary)])
+def buildBPETokenMaps(tokenizer: Tokenizer) -> tuple[dict[str, int], dict[int, str]]:
+  tokenToID = tokenizer.get_vocab()
+  idToToken = {i: token for token, i in tokenToID.items()}
+  return tokenToID, idToToken
 
 #Convert a sequence of tokens to int IDs
 #seq - list - token sequence to encode
@@ -307,7 +242,7 @@ def main() -> None:
   useToyData = False
   downloadData = False
   maxStories: int | None = None
-  numMerges = 200
+  vocabSize = 11836
   splitSeed = 42
   batchSeed = 42
   dataPath = "tinyStoriesPrefix.jsonl"
@@ -330,15 +265,15 @@ def main() -> None:
   validationSentences = sentenceSplitStories(validation)
   testSentences = sentenceSplitStories(test)
 
-  merges = learnBPE(trainSentences, numMerges=numMerges)
+  tokenizer = learnBPE(train, vocabSize)
 
   # Apply the training-set tokenizer to every split. Each item remains a
   # complete story, while every sentence receives explicit boundary tags.
-  trainTokens = tokenizeStories(train, merges)
-  validationTokens = tokenizeStories(validation, merges)
-  testTokens = tokenizeStories(test, merges)
+  trainTokens = tokenizeStories(train, tokenizer)
+  validationTokens = tokenizeStories(validation, tokenizer)
+  testTokens = tokenizeStories(test, tokenizer)
 
-  tokenToID, idToToken = buildBPETokenMaps(trainSentences, merges)
+  tokenToID, idToToken = buildBPETokenMaps(tokenizer)
 
   trainTokenCounts = collections.Counter(token for story in trainTokens for token in story)
   vocabSize = len(tokenToID)
@@ -346,7 +281,6 @@ def main() -> None:
   numValidationTokens = sum(len(story) for story in validationTokens)
   numTestTokens = sum(len(story) for story in testTokens)
 
-  print(f"BPE merges learned: {len(merges)}")
   print(f"Vocabulary size: {vocabSize}")
   print(f"Train tokens: {numTrainTokens}")
   print(f"Validation tokens: {numValidationTokens}")
@@ -370,7 +304,7 @@ def main() -> None:
   example = "The quick brown fox jumped over the lazy dog"
   # the [0] takes the list of lists and extracts the single
   # list that we need for this case.
-  examp_tokens = ["<s>", *tokenizeBPE([example], merges)[0], "</s>"]
+  examp_tokens = ["<s>", *tokenizeBPE([example], tokenizer)[0], "</s>"]
   exampIDs = encode(examp_tokens, tokenToID)
   exampDecoded = decode(exampIDs, idToToken)
 

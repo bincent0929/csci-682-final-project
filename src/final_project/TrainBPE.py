@@ -7,31 +7,32 @@ import numpy as np
 import matplotlib.pyplot as plt
 import torch
 from final_project.Transformer import TransformerLM
-from final_project.TinyStoriesPipeline import buildTokenMaps, decode, encode, genBatch, splitStories, toyStories, loadStoriesFromJsonl, learnBPE, tokenizeStories
-
+from final_project.TinyStoriesPipeline import buildBPETokenMaps, decode, encode, genBatch, splitStories, toyStories, loadStoriesFromJsonl, learnBPE, tokenizeStories
 ########################
 ### Data Preparation ###
 ########################
 #stories - list of strings - story text
-#numMerges - int - number of BPE merges
+#vocabSize - int - total BPE vocabulary size
 #bpeTrainStories - int or None - number of training stories to use for BPE
 #trainStoryLimit - int or None - number of training stories to keep
 #return - encoded training data, encoded validation data, and token maps
-def prepData(stories: list[str], numMerges: int, bpeTrainStories: int | None, trainStoryLimit: int | None) -> tuple[list[list[int]], list[list[int]], dict[str, int], dict[int, str]]:
+def prepData(stories: list[str], vocabSize: int, bpeTrainStories: int | None, trainStoryLimit: int | None) -> tuple[list[list[int]], list[list[int]], dict[str, int], dict[int, str]]:
   trainStories, validationStories, testStories = splitStories(stories)
   if trainStoryLimit is not None: trainStories = trainStories[:trainStoryLimit]
 
   bpeStories = trainStories
   if bpeTrainStories is not None: bpeStories = trainStories[:bpeTrainStories]
 
-  merges = learnBPE(bpeStories, numMerges)
+  merges = learnBPE(bpeStories, vocabSize)
+
+  merges.save(str(Path(__file__).resolve().parents[1] / "models" / "bpe_tokenizer.json"))
 
   # creates tokens from the found merges in the story
   trainStories_tokens = tokenizeStories(trainStories, merges)
   validStories_tokens = tokenizeStories(validationStories, merges)
 
   # creates a map from the training tokens
-  trainToken_map = buildTokenMaps(trainStories_tokens)
+  trainToken_map = buildBPETokenMaps(merges)
 
   # encodes each token in the training set
   t_encoded: list[list[int]] = []
@@ -182,7 +183,7 @@ def formatSample(tokens: list[str]) -> str:
 ### Shape Test ###
 ##################
 def runShapeTest() -> None:
-  torch.manual_seed(123)
+  torch.manual_seed(682)
   B = 2
   T = 4
   vocabSize = 10
@@ -226,14 +227,14 @@ def runShapeTest() -> None:
 ### Main ###
 ############
 def main() -> None:
-  torch.manual_seed(123)
+  torch.manual_seed(682)
   device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
 
   dataPath = str(Path(__file__).resolve().parents[1] / "data" / "tinyStories.jsonl")
   maxStories: int = 200000
   trainStories: int | None = None
-  numMerges = 200
-  bpeTrainStories: int | None = 2000
+  vocabSize = 11823
+  bpeTrainStories: int | None = None
   steps = 20000
   batchSize = 32
   contextSize = 128
@@ -264,14 +265,14 @@ def main() -> None:
       if maxStories is not None: stories = stories[:maxStories]
     else: stories = loadStoriesFromJsonl(dataPath, maxStories=maxStories)
 
-    trainStoriesCount, validationStoriesCount, testStoriesCount = splitStories(stories)
+    trainStoriesCount, validationStoriesCount, testStoriesCount = splitStories(stories, seed=682)
 
     print(f"training stories: {len(trainStoriesCount)}")
     print(f"validation stories: {len(validationStoriesCount)}")
     print(f"test stories: {len(testStoriesCount)}")
 
     trainData, validationData, tokenToID, idToToken = prepData(stories,
-                                                               numMerges=numMerges,
+                                                               vocabSize=vocabSize,
                                                                bpeTrainStories=bpeTrainStories,
                                                                trainStoryLimit=trainStories)
 
