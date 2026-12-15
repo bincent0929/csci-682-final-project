@@ -1,6 +1,5 @@
 import json
 import re
-import tarfile
 from pathlib import Path
 from morphseg import MorphemeSegmenter
 from nltk.tokenize import sent_tokenize
@@ -9,14 +8,11 @@ class Morphizer:
   def __init__(self):
     self.dataPath = Path(__file__).resolve().parents[1] / "data"
     self.dataPath.mkdir(parents=True, exist_ok=True)
-    self.archivePath = self.dataPath / "datasets.tar.gz"
     self.encoderPath = self.dataPath / "dictionary.json"
     self.decoderPath = self.dataPath / "revdictionary.json"
     self.morphemePiecePath = self.dataPath / "morphemepiece.tsv"
     self.encoder = {}
     self.decoder = {}
-
-    self.ensureDatasets()
 
     if self.encoderPath.exists() and self.decoderPath.exists(): 
       self.encoder = json.loads(self.encoderPath.read_text())
@@ -29,12 +25,6 @@ class Morphizer:
         for piece in pieces:
           self.morphs.add(piece)
     self.segmenter = None
-
-  # Extract tar in data folder
-  def ensureDatasets(self):
-    if not self.encoderPath.exists() and not self.morphemePiecePath.exists() and self.archivePath.exists():
-      with tarfile.open(self.archivePath, "r:gz") as tar:
-        tar.extractall(path=self.dataPath, filter="data")
 
   # Build the Encoder and Decoder from the database
   def buildCoders(self):
@@ -108,6 +98,7 @@ class Morphizer:
   def tokenize(self, texts):
     tokenized = []
     for text in texts:
+      text = text.replace("’", "'")
       tokens = []
       for sent in sent_tokenize(text):
         tokens.append('<s>')

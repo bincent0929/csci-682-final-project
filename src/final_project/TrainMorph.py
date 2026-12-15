@@ -19,7 +19,7 @@ morphizer = Morphizer()
 #trainStoryLimit - int or None - number of training stories to keep
 #return - encoded training data, encoded validation data, and token maps
 def prepData(stories: list[str], trainStoryLimit: int | None) -> tuple[list[list[int]], list[list[int]], dict[str, int], dict[int, str]]:
-  trainStories, validationStories, testStories = splitStories(stories)
+  trainStories, validationStories, testStories = splitStories(stories, seed=682)
   if trainStoryLimit is not None: trainStories = trainStories[:trainStoryLimit]
   
   trainStories_tokens = morphizer.tokenize(trainStories)
@@ -84,7 +84,7 @@ def estimateLoss(model: TransformerLM, data: list[list[int]], batchSize: int, co
 #return - list of dicts - training and validation losses over time
 def train(model: TransformerLM, trainData: list[list[int]], validationData: list[list[int]], steps: int, batchSize: int, contextSize: int, learningRate: float, device: torch.device, evalInterval: int = 100, evalIters: int = 5) -> list[dict[str, float]]:
   optimizer = torch.optim.AdamW(model.parameters(), lr=learningRate)
-  rng = np.random.default_rng(123)
+  rng = np.random.default_rng(682)
   history: list[dict[str, float]] = []
 
   for step in range(steps):
@@ -204,7 +204,7 @@ def formatSample(tokens: list[str]) -> str:
 ### Shape Test ###
 ##################
 def runShapeTest() -> None:
-  torch.manual_seed(123)
+  torch.manual_seed(682)
   B = 2
   T = 4
   vocabSize = 10
@@ -248,7 +248,7 @@ def runShapeTest() -> None:
 ### Main ###
 ############
 def main() -> None:
-  torch.manual_seed(123)
+  torch.manual_seed(682)
   device = torch.device("cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu")
 
   dataPath = str(Path(__file__).resolve().parents[1] / "data" / "tinyStories.jsonl")
@@ -285,7 +285,7 @@ def main() -> None:
       if maxStories is not None: stories = stories[:maxStories]
     else: stories = loadStoriesFromJsonl(dataPath, maxStories=maxStories)
 
-    trainStoriesCount, validationStoriesCount, testStoriesCount = splitStories(stories)
+    trainStoriesCount, validationStoriesCount, testStoriesCount = splitStories(stories, seed=682)
 
     print(f"training stories: {len(trainStoriesCount)}")
     print(f"validation stories: {len(validationStoriesCount)}")
