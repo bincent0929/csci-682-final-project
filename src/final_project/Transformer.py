@@ -1,5 +1,5 @@
-# CSCI 682
-# Transformer Architecture Skeleton
+# Morpheme Tokenization for LLMs
+# Decoder-only Transformer shared by both experiments.
 
 import torch
 import torch.nn as nn

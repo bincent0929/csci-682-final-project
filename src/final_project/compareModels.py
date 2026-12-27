@@ -1,4 +1,4 @@
-# CSCI 682
+# Morpheme Tokenization for LLMs
 # Compare the morpheme and BPE models using bits per character (BPC)
 
 import math

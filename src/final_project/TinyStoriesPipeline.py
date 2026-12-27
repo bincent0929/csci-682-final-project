@@ -1,5 +1,5 @@
-# CSCI 682
-# TinyStories (https://arxiv.org/abs/2305.07759) pipeline skeleton
+# Morpheme Tokenization for LLMs
+# TinyStories (https://arxiv.org/abs/2305.07759) data pipeline
 
 import collections
 import json

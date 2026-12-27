@@ -1,5 +1,5 @@
-# CSCI 682
-# Small Language Model Skeleton
+# Morpheme Tokenization for LLMs
+# Train the BPE tokenizer and language model.
 
 from pathlib import Path
 # for importing the data for training

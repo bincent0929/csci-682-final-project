@@ -1,7 +1,7 @@
 [project]
 name = "final-project"
 version = "0.1.0"
-description = "A language model built using a morpheme-based tokenizer (morphizer)"
+description = "Morpheme Tokenization for LLMs — comparing Morphizer and BPE on small Transformers"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
