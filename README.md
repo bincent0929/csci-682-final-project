@@ -120,3 +120,9 @@ The project uses **[uv](https://docs.astral.sh/uv/)** with Python 3.14 (`.python
 - Compare against a BPE baseline with a closer vocabulary size (currently 200 merges / 321 tokens vs. 13,600 morphemes).
 - Refine morpheme recombination edge cases (e.g. deduplicating conflicting morpheme-to-word mappings in `decoder` such as `"happiness"` in `MorphizerTest.py`) and apostrophe/possessive handling in unknown-word splitting.
 - Test evaluation on morpheme-rich or unseen-composition words (where roots and affixes were seen separately during training).
+
+## License
+
+The code, trained models, and results are licensed under the [Apache License 2.0](LICENSE).
+
+The bundled data keeps its original licensing: the MorphemePiece table is Apache-2.0, and the TinyStories subset is [CDLA-Sharing-1.0](https://cdla.dev/sharing-1-0/). See [NOTICE](NOTICE) for sources and attribution.
