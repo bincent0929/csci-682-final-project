@@ -1,0 +1,32 @@
+CSCI 682 Final Project: Morpheme-Based Tokenization
+Copyright 2026 Vincent Roberson, Harsh Sharma, and Max van der Veen
+
+Licensed under the Apache License, Version 2.0 (see LICENSE), except for the
+third-party data described below.
+
+Third-party data
+----------------
+
+src/data/data.tar.xz contains data from the following sources.
+
+1. MorphemePiece (morphemepiece.tsv)
+   Copyright Bedford Freeman & Worth Pub Grp LLC DBA Macmillan Learning
+   Authors: Jonathan Bratt and Jon Harmon
+   Source: https://github.com/macmillancontentscience/morphemepiece.data
+   License: Apache License, Version 2.0 or later
+
+   The table has been modified from the upstream version. dictionary.json and
+   revdictionary.json are derived from it, with additional entries for words
+   not in the table generated using MorphSeg
+   (https://github.com/TheWelcomer/MorphSeg, MIT License).
+
+2. TinyStories (tinyStories.jsonl)
+   Authors: Ronen Eldan and Yuanzhi Li
+   Source: https://huggingface.co/datasets/roneneldan/TinyStories
+   Paper: https://arxiv.org/abs/2305.07759
+   License: Community Data License Agreement - Sharing - Version 1.0
+            (CDLA-Sharing-1.0), https://cdla.dev/sharing-1-0/
+
+   This file is a subset of the original dataset, converted to JSON Lines. It
+   remains under CDLA-Sharing-1.0 and is NOT covered by this project's Apache
+   License.
